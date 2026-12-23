@@ -1,7 +1,8 @@
-import os, csv, io, json
+import os, csv, io, json, secrets, base64, re
 from datetime import datetime
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, make_response
+import qrcode
 from werkzeug.security import generate_password_hash, check_password_hash
 import firebase_admin
 from firebase_admin import credentials, firestore
@@ -131,6 +132,7 @@ def register():
     if request.method == "POST":
         name = request.form.get("name", "").strip()
         email = request.form.get("email", "").strip().lower()
+        phone = re.sub(r"\D", "", request.form.get("phone", ""))
         pw = request.form.get("password", "")
         if not name or not email or len(pw) < 6:
             flash("Please enter all details. Password must be at least 6 characters.", "error")
@@ -140,7 +142,7 @@ def register():
                 flash("This email is already registered.", "error")
             else:
                 ref = db.collection("users").document()
-                ref.set({"name": name, "email": email, "password": generate_password_hash(pw),
+                ref.set({"name": name, "email": email, "phone": phone, "password": generate_password_hash(pw),
                          "role": "student", "batch": "", "created_at": datetime.now().isoformat()})
                 flash("Account created. Please log in.", "success")
                 return redirect(url_for("login"))
@@ -381,11 +383,44 @@ def add_passage():
         flash("Title and passage are required.", "error")
     return redirect(url_for("admin"))
 
+@app.route("/admin/passage/<pid>/edit", methods=["GET", "POST"])
+@admin_required
+def edit_passage(pid):
+    passage_ref = db.collection("passages").document(pid)
+    passage_snap = passage_ref.get()
+    if not passage_snap.exists:
+        flash("Selected passage was not found.", "error")
+        return redirect(url_for("admin"))
+
+    passage = {"id": pid, **(passage_snap.to_dict() or {})}
+    if request.method == "POST":
+        title = request.form.get("title", "").strip()
+        body = request.form.get("body", "").strip()
+        language = request.form.get("language", "English").strip()
+        level = request.form.get("level", "Beginner").strip()
+        allowed_languages = {code for code, _native in LANGUAGES}
+        if not title or not body:
+            flash("Passage title and text are required.", "error")
+        elif language not in allowed_languages or level not in {"Beginner", "Intermediate", "Advanced"}:
+            flash("Choose a valid language and level.", "error")
+        else:
+            passage_ref.update({"title": title, "body": body, "language": language, "level": level})
+            flash("Passage updated successfully.", "success")
+            return redirect(url_for("admin"))
+        passage.update({"title": title, "body": body, "language": language, "level": level})
+
+    return render_template("edit_passage.html", passage=passage, languages=LANGUAGES)
+
+
 @app.route("/admin/passage/<pid>/delete", methods=["POST"])
 @admin_required
 def delete_passage(pid):
-    db.collection("passages").document(pid).delete()
-    flash("Passage deleted.", "success")
+    passage_ref = db.collection("passages").document(pid)
+    if passage_ref.get().exists:
+        passage_ref.delete()
+        flash("Passage deleted.", "success")
+    else:
+        flash("Passage was already deleted or does not exist.", "error")
     return redirect(url_for("admin"))
 
 @app.route("/admin/export")
@@ -411,12 +446,78 @@ def export():
 def offline_practice():
     return render_template("offline.html")
 
-@app.route("/certificate")
+def make_qr_data_uri(value):
+    qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=7, border=3)
+    qr.add_data(value)
+    qr.make(fit=True)
+    image = qr.make_image(fill_color="#21152f", back_color="white")
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+@app.route("/certificate", methods=["GET", "POST"])
 @login_required
 def certificate():
+    user_ref = db.collection("users").document(str(session["user_id"]))
+    user_snap = user_ref.get()
+    user = user_snap.to_dict() if user_snap.exists else {}
     results = [r for r in docs("results") if r.get("user_id") == session["user_id"]]
-    best = max([float(r.get("wpm", 0)) for r in results] or [0])
-    return render_template("certificate.html", best=round(best, 1))
+    best = round(max([float(r.get("wpm", 0)) for r in results] or [0]), 1)
+    if best <= 0:
+        flash("Complete at least one typing test before generating a certificate.", "error")
+        return redirect(url_for("dashboard"))
+
+    if request.method == "POST":
+        phone = re.sub(r"\D", "", request.form.get("phone", ""))
+        if len(phone) < 10 or len(phone) > 15:
+            flash("Enter a valid mobile number with country code if needed.", "error")
+            return render_template("certificate.html", best=best, cert=None, qr_data=None, phone_value=request.form.get("phone", ""))
+        user_ref.update({"phone": phone})
+        user["phone"] = phone
+
+    phone = re.sub(r"\D", "", str(user.get("phone", "")))
+    if len(phone) < 10:
+        return render_template("certificate.html", best=best, cert=None, qr_data=None, phone_value="")
+
+    existing = [c for c in docs("certificates") if c.get("user_id") == session["user_id"] and c.get("status") == "valid" and float(c.get("wpm", 0)) == best]
+    if existing:
+        cert = sorted(existing, key=lambda c: c.get("issued_at", ""), reverse=True)[0]
+    else:
+        cert_number = "KS-" + datetime.now().strftime("%Y") + "-" + secrets.token_hex(4).upper()
+        cert = {"cert_number": cert_number, "user_id": session["user_id"], "name": user.get("name", session.get("name", "Learner")),
+                "phone": phone, "wpm": best, "status": "valid", "issued_at": datetime.now().isoformat(),
+                "issuer": "KEYSTROKER"}
+        db.collection("certificates").document(cert_number).set(cert)
+        cert["id"] = cert_number
+    forwarded_proto = request.headers.get("X-Forwarded-Proto", "").split(",")[0].strip()
+    scheme = "https" if forwarded_proto == "https" or request.is_secure else request.scheme
+    verify_url = f"{scheme}://{request.host}" + url_for("verify_certificate", cert_number=cert["cert_number"])
+    return render_template("certificate.html", best=best, cert=cert, qr_data=make_qr_data_uri(verify_url), phone_value=phone)
+
+
+@app.route("/verify", methods=["GET", "POST"])
+def verify_search():
+    query = (request.values.get("q") or request.values.get("certificate_number") or request.values.get("mobile") or "").strip()
+    matches = []
+    if query:
+        digits = re.sub(r"\D", "", query)
+        if query.upper().startswith("KS-"):
+            snap = db.collection("certificates").document(query.upper()).get()
+            if snap.exists:
+                matches = [{"id": snap.id, **(snap.to_dict() or {})}]
+        elif len(digits) >= 10:
+            matches = [{"id": snap.id, **(snap.to_dict() or {})} for snap in db.collection("certificates").where("phone", "==", digits).stream()]
+            matches.sort(key=lambda c: c.get("issued_at", ""), reverse=True)
+    return render_template("verify.html", query=query, matches=matches, searched=bool(query))
+
+
+@app.route("/verify/<cert_number>")
+def verify_certificate(cert_number):
+    cert_number = cert_number.upper()
+    snap = db.collection("certificates").document(cert_number).get()
+    cert = {"id": snap.id, **(snap.to_dict() or {})} if snap.exists else None
+    return render_template("verify.html", query=cert_number, matches=[cert] if cert else [], searched=True, direct=True)
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=False)

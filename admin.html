@@ -1,0 +1,16 @@
+{% extends 'base.html' %}{% block title %}Admin{% endblock %}{% block content %}<div class="page-head"><div><div class="eyebrow">CONTROL CENTER</div><h1>Admin dashboard</h1><p class="muted">Manage learners, passages and performance.</p></div><div><a class="btn" href="{{ url_for('change_admin_password') }}">Change Password</a> <a class="btn primary" href="/admin/export">↓ Export CSV</a></div></div><div class="stat-grid"><div class="stat"><small>STUDENTS</small><strong>{{students|length}}</strong></div><div class="stat"><small>PASSAGES</small><strong>{{passages|length}}</strong></div><div class="stat"><small>TEST ATTEMPTS</small><strong>{{count}}</strong></div></div><div class="two-col"><section class="panel"><h2>Add typing passage</h2><form method="post" action="/admin/passage"><label>Passage title</label><input name="title" required placeholder="e.g. My Practice Text"><div class="form-row"><div><label>Language</label><select name="language">{% for code, native in languages %}<option value="{{code}}">{{code}} — {{native}}</option>{% endfor %}</select></div><div><label>Level</label><select name="level"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div></div><label>Passage text</label><textarea name="body" required rows="5" placeholder="Enter the typing passage..."></textarea><button class="btn primary">Add passage</button></form><h3 class="subhead">Existing passages · Select, edit or delete</h3>
+<div class="passage-admin-list">
+{% for p in passages %}
+<div class="admin-row passage-admin-row">
+    <span class="passage-admin-info"><b>{{p.title}}</b><small>{{p.language}} · {{p.level}}</small></span>
+    <div class="passage-admin-actions">
+        <a class="btn small ghost" href="{{ url_for('edit_passage', pid=p.id) }}">Select / Edit</a>
+        <form method="post" action="{{ url_for('delete_passage', pid=p.id) }}" onsubmit="return confirm('Delete this passage permanently? This cannot be undone.')">
+            <button type="submit" class="danger-link">Delete</button>
+        </form>
+    </div>
+</div>
+{% else %}
+<div class="empty">No passages available yet.</div>
+{% endfor %}
+</div></section><section class="panel"><h2>Student management</h2>{% for s in students %}<div class="admin-row"><span><b>{{s.name}}</b><small>{{s.email}} · {{s.batch or 'No batch'}}</small></span><form method="post" action="/admin/student/{{s.id}}/delete" onsubmit="return confirm('Delete this student and their results?')"><button class="danger-link">Remove</button></form></div>{% else %}<div class="empty">No students registered yet.</div>{% endfor %}</section></div><section class="panel space-top"><h2>Latest test results</h2><div class="table-wrap"><table><tr><th>STUDENT</th><th>EMAIL</th><th>WPM</th><th>ACCURACY</th><th>DATE</th></tr>{% for r in results %}<tr><td>{{r.name}}</td><td>{{r.email}}</td><td>{{r.wpm}}</td><td>{{r.accuracy}}%</td><td>{{r.created_at[:10]}}</td></tr>{% else %}<tr><td colspan="5">No test attempts yet.</td></tr>{% endfor %}</table></div></section>{% endblock %}

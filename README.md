@@ -60,3 +60,20 @@ Google OAuth sign-in, real-time multiplayer typing races, automated daily challe
 - `results`
 
 The Firebase Admin SDK runs only on the server. Never put service-account credentials in client-side JavaScript.
+
+
+## Certificate authenticity verification
+
+- A learner can generate a certificate after completing at least one typing test.
+- A mobile number is saved to the learner profile and linked to the certificate record. Existing accounts are asked to add a number the first time they issue a certificate.
+- Each certificate receives a unique `KS-YYYY-XXXXXXXX` certificate number and a QR code.
+- Scanning the QR code opens the public verification page at `/verify/<certificate-number>`.
+- Visitors can also open `/verify` and search by certificate number or registered mobile number.
+- Certificate records are stored in the Firestore `certificates` collection. Do not delete this collection if you need verification history.
+- The certificate is a KEYSTROKER platform-issued typing practice achievement record, not a government or externally accredited qualification.
+
+The QR code uses the deployed site's external URL. Set the correct public Render URL as the service URL before issuing certificates. If the Render service URL changes, previously printed QR codes will point to the old URL.
+
+
+### Admin passage management
+Admins can open **Admin dashboard → Existing passages** and use **Select / Edit** to load and update an existing passage (title, language, level, and text), or **Delete** to remove it from Firestore. Deletion requires confirmation and cannot be undone.
