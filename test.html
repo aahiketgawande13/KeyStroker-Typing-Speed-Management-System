@@ -7,4 +7,24 @@ function setDuration(seconds){if(started||done)return;duration=Math.max(15,Math.
 document.querySelectorAll('.duration-btn').forEach(b=>b.addEventListener('click',()=>setDuration(Number(b.dataset.seconds))));document.getElementById('applyCustom').addEventListener('click',()=>{const n=Number(document.getElementById('customSeconds').value);if(!Number.isFinite(n)||n<15||n>600){alert('Choose between 15 and 600 seconds.');return}setDuration(n)});
 area.addEventListener('input',()=>{if(done)return;if(area.value.length)start();stats()});area.addEventListener('keydown',e=>{if(!done&&!e.isComposing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key.length===1)start()});
 async function finish(){if(done||saving)return;if(!started){alert('Type something first to start.');return}saving=true;clearInterval(interval);finishButton.disabled=true;statusText.textContent='Saving your result…';const elapsed=Math.min(duration,(Date.now()-started)/1000);try{const res=await fetch('/api/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({typed:area.value,original,duration,elapsed,passage_id:passageId,language})});const data=await res.json();if(!res.ok||!data.ok)throw Error(data.error||'Save failed');done=true;area.disabled=true;location.href='/result/'+data.id}catch(e){saving=false;finishButton.disabled=false;statusText.textContent='Could not save. Check connection and retry.';alert('Unable to save your result. Please try again.')}}finishButton.addEventListener('click',finish);
+
+// Prevent copying, cutting, pasting, dropping text, and clipboard shortcuts
+// in the timed typing field so practice results reflect actual typing.
+function blockClipboardAction(event) {
+    event.preventDefault();
+    statusText.textContent = 'Copy and paste are disabled during typing practice. Please type the text manually.';
+}
+['copy', 'cut', 'paste', 'drop'].forEach(action => {
+    area.addEventListener(action, blockClipboardAction);
+});
+area.addEventListener('contextmenu', event => event.preventDefault());
+area.addEventListener('keydown', event => {
+    const key = event.key.toLowerCase();
+    const clipboardShortcut = (event.ctrlKey || event.metaKey) && ['c', 'v', 'x'].includes(key);
+    const shiftInsertPaste = event.shiftKey && key === 'insert';
+    if (clipboardShortcut || shiftInsertPaste) {
+        event.preventDefault();
+        statusText.textContent = 'Copy and paste are disabled during typing practice. Please type the text manually.';
+    }
+});
 </script>{% endblock %}
