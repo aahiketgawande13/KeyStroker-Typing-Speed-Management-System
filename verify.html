@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block title %}Certificate Verification · KEYSTROKER{% endblock %}
+{% block content %}
+<section class="verify-page">
+  <div class="verify-heading">
+    <div class="eyebrow">KEYSTROKER · PUBLIC RECORD CHECK</div>
+    <h1>Certificate verification</h1>
+    <p class="muted">Scan the QR code or enter a certificate number or registered mobile number to check the record.</p>
+  </div>
+  <form class="verify-search panel" method="get" action="{{ url_for('verify_search') }}">
+    <label for="q">Certificate number or mobile number</label>
+    <div class="verify-search-row"><input id="q" name="q" value="{{ query or '' }}" placeholder="Example: KS-2026-AB12CD34 or mobile number" required><button class="btn primary">Verify ↗</button></div>
+  </form>
+  {% if searched %}
+    {% if matches %}
+      <div class="verify-results">
+      {% for cert in matches %}
+        <article class="verify-card valid">
+          <div class="verify-status"><span class="verify-check">✓</span><div><strong>AUTHENTIC CERTIFICATE</strong><small>Matching record found in KEYSTROKER database</small></div><span class="status-pill">{{ cert.status|upper }}</span></div>
+          <div class="verify-details">
+            <div><small>CERTIFICATE HOLDER</small><strong>{{ cert.name }}</strong></div>
+            <div><small>CERTIFICATE NUMBER</small><strong>{{ cert.cert_number }}</strong></div>
+            <div><small>PERSONAL-BEST SPEED</small><strong>{{ '%.1f'|format(cert.wpm) }} WPM</strong></div>
+            <div><small>DATE ISSUED</small><strong>{{ cert.issued_at[:10] }}</strong></div>
+          </div>
+          <p class="verify-note">The certificate number and achievement details match the platform's stored record.</p>
+        </article>
+      {% endfor %}
+      </div>
+    {% else %}
+      <div class="verify-card invalid"><div class="verify-status"><span class="verify-cross">×</span><div><strong>NO MATCHING CERTIFICATE FOUND</strong><small>We could not confirm this certificate or mobile number.</small></div></div><p class="verify-note">Check the entered details and try again. A missing record does not establish that a document is genuine.</p></div>
+    {% endif %}
+  {% endif %}
+  <p class="hint">Verification checks records issued and stored by KEYSTROKER. Never rely on a screenshot alone; use this live page.</p>
+</section>
+{% endblock %}

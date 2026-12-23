@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}Verified KEYSTROKER Certificate{% endblock %}
+{% block content %}
+<section class="certificate-page">
+  {% if not cert %}
+  <div class="cert-setup panel">
+    <div class="eyebrow">CERTIFICATE ISSUE · IDENTITY CONTACT</div>
+    <h1>Generate your certificate</h1>
+    <p class="muted">Add a mobile number to link it to your certificate. The number can later be used to look up certificates on the public verification page.</p>
+    <form method="post" class="cert-phone-form">
+      <label for="phone">Mobile number</label>
+      <input id="phone" name="phone" type="tel" inputmode="numeric" minlength="10" maxlength="18" value="{{ phone_value or '' }}" placeholder="Enter mobile number" required>
+      <button class="btn primary" type="submit">Issue my certificate ↗</button>
+    </form>
+    <p class="hint">Your mobile number is used as a certificate lookup key. It is not printed on the certificate.</p>
+  </div>
+  {% else %}
+  <div class="certificate-actions no-print">
+    <a class="text-link" href="/dashboard">← Dashboard</a>
+    <div class="actions">
+      <button class="btn primary" onclick="window.print()">Download / Print PDF ↗</button>
+      <a class="btn ghost" href="{{ url_for('verify_certificate', cert_number=cert.cert_number) }}" target="_blank">Open verification page</a>
+    </div>
+  </div>
+  <article class="official-certificate">
+    <div class="cert-inner-border">
+      <div class="cert-topline"><span>KEYSTROKER</span><span>SKILL ACHIEVEMENT RECORD</span></div>
+      <div class="cert-emblem">K</div>
+      <div class="cert-kicker">CERTIFICATE OF TYPING ACHIEVEMENT</div>
+      <h1>Certificate</h1>
+      <div class="cert-rule"></div>
+      <p class="cert-presented">This certificate is proudly presented to</p>
+      <h2 class="cert-recipient">{{ cert.name }}</h2>
+      <p class="cert-description">for completing a typing practice assessment on KEYSTROKER and recording a personal-best typing speed of</p>
+      <div class="cert-score">{{ '%.1f'|format(cert.wpm) }} <small>WPM</small></div>
+      <div class="cert-meta">
+        <div><small>CERTIFICATE NUMBER</small><strong>{{ cert.cert_number }}</strong></div>
+        <div><small>DATE OF ISSUE</small><strong>{{ cert.issued_at[:10] }}</strong></div>
+      </div>
+      <div class="cert-bottom">
+        <div class="cert-sign"><span class="signature-line"></span><strong>KEYSTROKER</strong><small>Issuing platform</small></div>
+        <div class="cert-qr"><img src="{{ qr_data }}" alt="QR code to verify certificate"><small>SCAN TO VERIFY</small></div>
+        <div class="cert-seal"><span>✓</span><strong>VERIFIABLE</strong><small>Digital record</small></div>
+      </div>
+      <div class="cert-footnote">Verify authenticity at {{ url_for('verify_search', _external=True) }}</div>
+    </div>
+  </article>
+  <p class="hint no-print">This is a platform-issued typing practice achievement record, not a government or externally accredited qualification. Authenticity is confirmed by the live KEYSTROKER verification record.</p>
+  {% endif %}
+</section>
+{% endblock %}
